@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><meta name="robots" content="noindex"><title>Campanadas</title>
+<style>*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}html,body{height:100%}body{background:#5a0f1e;color:#fff6e3;font-family:system-ui,-apple-system,Arial,sans-serif;display:flex;flex-direction:column;min-height:100dvh;padding:14px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+header{display:flex;justify-content:space-between;font-weight:700;margin-bottom:10px;min-height:24px}header button{background:none;border:0;color:#f6dc93;font:inherit}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:14px;min-height:0}h1{font-size:32px}p{font-size:20px}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center}.names button{padding:14px 6px;border-radius:12px;border:2px solid #e9c46a;background:#fff6e3;color:#4a0c19;font:700 17px inherit;font-family:inherit}.names .t{opacity:.45}
+.o{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}.o button{border:0;border-radius:18px;color:#fff;font-family:inherit;font-weight:800;font-size:22px;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.o span{font-size:38px}.big{font-size:64px;font-weight:900}main.ok{background:#2e7d5f;border-radius:20px}main.ko{background:#36060f;border-radius:20px}</style></head><body>
+<header><span id="n"></span><button id="ch" hidden>Cambiar nombre</button></header><main id="m"></main>
+<script>
+const $=i=>document.getElementById(i),m=$("m"),C=["#c62839","#2763b8","#c98a12","#2e7d5f"],S=["▲","◆","●","■"];
+const DB=(new URLSearchParams(location.search).get("d")||"").replace(/\/+$/,""),valid=/^https:\/\/[a-z0-9.-]+\.(firebasedatabase\.app|firebaseio\.com)$/i.test(DB)||/^http:\/\/localhost:\d+$/.test(DB);
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+let id=ls("id")||Math.random().toString(36).slice(2);ls("id",id);let name=ls("name"),st=null,sent={},es=null;
+const E=(t,x)=>{const e=document.createElement(t);if(x!==undefined)e.textContent=x;return e};
+const api=(p,v)=>fetch(DB+"/longo/"+p+".json",v===undefined?{}:{method:"PUT",body:JSON.stringify(v)}).then(r=>{if(!r.ok)throw Error(r.status);return r.json()});
+function msg(a,b,c){m.className=c||"";m.textContent="";m.append(E("h1",a));if(b)m.append(E("p",b))}
+async function choose(){name=null;$("n").textContent="";$("ch").hidden=true;msg("Cargando…");try{const [pp,pl]=await Promise.all([api("people"),api("players")]);const taken=pl||{};m.textContent="";m.style.justifyContent="flex-start";m.append(E("h1","¿Quién eres?"));const g=E("div");g.className="names";
+ (pp||[]).forEach(p=>{const b=E("button",p),other=taken[p]&&taken[p]!==id;if(other)b.className="t";let sure=false;b.onclick=async()=>{if(other&&!sure){sure=true;b.textContent="Ya está cogido. ¿Seguro que eres "+p+"?";return}b.textContent="Entrando…";try{await api("players/"+encodeURIComponent(p),id);name=p;ls("name",p);draw()}catch(e){b.textContent=p+" (reintentar)"}};g.append(b)});m.append(g);if(!(pp||[]).length)msg("Todavía no hay partida","Espera a que María la abra y recarga.")}catch(e){msg("No hay conexión","Revisa el wifi y recarga la página.")}}
+function draw(){if(!name)return;m.style.justifyContent="center";$("n").textContent=name;$("ch").hidden=false;if(!st||!st.phase||st.phase=="lobby")return msg("¡Estás dentro!","Mira la tele, que empezamos.");
+ if(st.phase=="poem")return msg(st.title,"Escucha el poema…");
+ if(st.phase=="question"){if(sent[st.q]!==undefined){return msg("¡Enviado!","Has elegido "+st.opts[sent[st.q]]+". A ver si aciertas…")}
+  m.className="";m.textContent="";const o=E("div");o.className="o";st.opts.forEach((t,i)=>{const b=E("button");b.style.background=C[i];b.append(E("span",S[i]),E("div",t));b.onclick=()=>send(st.q,i);o.append(b)});m.append(o);return}
+ if(st.phase=="reveal"){const p=st.pts&&st.pts[name];if(p!==undefined&&p!==null){msg("¡Acertaste!","","ok");const d=E("div","+"+String(p).replace(".",","));d.className="big";m.append(d)}else msg(sent[st.q]===undefined?"Sin respuesta":"¡Fallaste!","Era "+st.opts[st.ok]+".","ko")}}
+async function send(q,i){if(sent[q]!==undefined)return;sent[q]=i;draw();const go=()=>api("ans/"+st.g+"/"+q+"/"+encodeURIComponent(name),{a:i,t:{".sv":"timestamp"}});
+ try{await go()}catch(e){if(/^4/.test(e.message))return;try{await go()}catch(x){if(/^4/.test(x.message))return;if(st.q===q&&st.phase=="question"){delete sent[q];draw()}}}}
+function open_(){if(es)es.close();es=new EventSource(DB+"/longo/state.json");es.addEventListener("put",e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(d&&d.path=="/"){st=d.data;draw()}});es.onerror=()=>{if(es.readyState==2)setTimeout(open_,1500)}}
+$("ch").onclick=choose;
+if(!valid)msg("Falta algo","Escanea el QR de la tele para entrar.");else{open_();document.addEventListener("visibilitychange",()=>{if(!document.hidden)open_()});if(name)api("players/"+encodeURIComponent(name),id).then(draw,draw);else choose()}
+</script></body></html>
